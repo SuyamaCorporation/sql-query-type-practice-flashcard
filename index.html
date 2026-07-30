@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL構文・クエリタイプ暗記フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card-container { perspective: 1000px; }
+  .card-inner { transition: transform 0.5s; transform-style: preserve-3d; position: relative; height: 320px; }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; position: absolute; inset: 0; }
+  .card-back-face { transform: rotateY(180deg); }
+  pre { white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body class="bg-gray-900 min-h-screen text-white">
+<div class="max-w-3xl mx-auto p-4">
+  <h1 class="text-2xl font-bold text-center text-green-400 mb-1">SQL構文・クエリタイプ フラッシュカード</h1>
+  <p class="text-center text-gray-400 text-sm mb-4">30枚以上収録 | クリックで反転</p>
+
+  <!-- 統計 -->
+  <div class="grid grid-cols-4 gap-3 mb-4">
+    <div class="bg-gray-800 rounded-lg p-2 text-center"><div class="text-xl font-bold text-green-400" id="cardNum">-/-</div><div class="text-xs text-gray-400">現在</div></div>
+    <div class="bg-gray-800 rounded-lg p-2 text-center"><div class="text-xl font-bold text-green-400" id="correctCount">0</div><div class="text-xs text-gray-400">正解</div></div>
+    <div class="bg-gray-800 rounded-lg p-2 text-center"><div class="text-xl font-bold text-red-400" id="wrongCount">0</div><div class="text-xs text-gray-400">不正解</div></div>
+    <div class="bg-gray-800 rounded-lg p-2 text-center"><div class="text-xl font-bold text-yellow-400" id="weakCount">0</div><div class="text-xs text-gray-400">苦手</div></div>
+  </div>
+
+  <!-- 進捗 -->
+  <div class="bg-gray-700 rounded-full h-2 mb-4"><div id="progressBar" class="bg-green-500 h-2 rounded-full transition-all" style="width:0%"></div></div>
+
+  <!-- フィルター -->
+  <div class="flex gap-2 mb-4 flex-wrap">
+    <button onclick="setFilter('all')" id="f-all" class="filter-btn px-3 py-1 rounded-full text-sm bg-green-700 text-white" aria-label="全カード表示">全て</button>
+    <button onclick="setFilter('dml')" id="f-dml" class="filter-btn px-3 py-1 rounded-full text-sm bg-gray-700 text-gray-300 hover:bg-gray-600" aria-label="DML構文のみ">DML</button>
+    <button onclick="setFilter('join')" id="f-join" class="filter-btn px-3 py-1 rounded-full text-sm bg-gray-700 text-gray-300 hover:bg-gray-600" aria-label="JOIN構文のみ">JOIN</button>
+    <button onclick="setFilter('agg')" id="f-agg" class="filter-btn px-3 py-1 rounded-full text-sm bg-gray-700 text-gray-300 hover:bg-gray-600" aria-label="集計関数のみ">集計</button>
+    <button onclick="setFilter('window')" id="f-window" class="filter-btn px-3 py-1 rounded-full text-sm bg-gray-700 text-gray-300 hover:bg-gray-600" aria-label="ウィンドウ関数のみ">ウィンドウ</button>
+    <button onclick="setFilter('weak')" id="f-weak" class="filter-btn px-3 py-1 rounded-full text-sm bg-yellow-800 text-yellow-200 hover:bg-yellow-700" aria-label="苦手のみ">苦手</button>
+    <button onclick="shuffleCards()" class="ml-auto px-3 py-1 rounded-full text-sm bg-purple-700 text-white hover:bg-purple-600" aria-label="シャッフル">シャッフル</button>
+  </div>
+
+  <!-- カード -->
+  <div class="card-container w-full mb-4" onclick="flipCard()" role="button" tabindex="0" aria-label="カードをクリックで反転" onkeydown="if(event.key==='Enter'||event.key===' ')flipCard()">
+    <div class="card-inner" id="cardInner">
+      <div class="card-face bg-gray-800 rounded-2xl flex flex-col items-center justify-center p-6 border border-gray-600 shadow-xl">
+        <div id="cardCategory" class="text-xs text-green-400 mb-2 uppercase tracking-widest"></div>
+        <div id="cardFront" class="text-2xl font-bold text-white text-center"></div>
+        <div class="mt-6 text-gray-500 text-sm">クリックで答えを見る</div>
+      </div>
+      <div class="card-face card-back-face bg-gray-700 rounded-2xl flex flex-col p-5 border border-green-700 shadow-xl overflow-auto">
+        <div id="cardBack" class="text-gray-100 text-sm leading-relaxed flex-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ボタン -->
+  <div class="flex gap-3 justify-center mb-3">
+    <button onclick="markWrong()" class="px-6 py-2 bg-red-600 text-white rounded-xl hover:bg-red-700 transition" aria-label="不正解">✗ 不正解</button>
+    <button onclick="prevCard()" class="px-4 py-2 bg-gray-700 text-gray-300 rounded-xl hover:bg-gray-600" aria-label="前へ">◀</button>
+    <button onclick="nextCard()" class="px-4 py-2 bg-gray-700 text-gray-300 rounded-xl hover:bg-gray-600" aria-label="次へ">▶</button>
+    <button onclick="markCorrect()" class="px-6 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition" aria-label="正解">✓ 正解</button>
+  </div>
+  <div class="flex justify-center gap-3">
+    <button onclick="toggleWeak()" id="weakBtn" class="px-4 py-1 rounded-full text-sm border border-yellow-500 text-yellow-400 hover:bg-yellow-900" aria-label="苦手マークをトグル">★ 苦手マーク</button>
+    <button onclick="resetStats()" class="px-4 py-1 rounded-full text-sm border border-gray-600 text-gray-400 hover:bg-gray-700" aria-label="統計リセット">リセット</button>
+  </div>
+</div>
+
+<script>
+const ALL_CARDS = [
+  // DML
+  { cat: 'dml', front: 'SELECT 基本構文', back: `<b>書き方</b><br><pre>SELECT col1, col2
+FROM table_name
+WHERE condition
+ORDER BY col1 DESC
+LIMIT 10;</pre><br><b>説明</b>: テーブルからデータを取得。WHEREで絞り込み、ORDER BYで並び替え、LIMITで件数制限。` },
+  { cat: 'dml', front: 'INSERT', back: `<b>書き方</b><br><pre>-- 1件
+INSERT INTO users (name, email)
+VALUES ('田中', 'tanaka@example.com');
+
+-- 複数件
+INSERT INTO users (name, email) VALUES
+  ('山田', 'yamada@example.com'),
+  ('鈴木', 'suzuki@example.com');</pre>` },
+  { cat: 'dml', front: 'UPDATE', back: `<b>書き方</b><br><pre>UPDATE users
+SET email = 'new@example.com',
+    updated_at = NOW()
+WHERE id = 1;</pre><br>⚠️ WHEREを忘れると全件更新になるので注意。` },
+  { cat: 'dml', front: 'DELETE', back: `<b>書き方</b><br><pre>DELETE FROM users
+WHERE id = 1;
+
+-- 全件削除（DDLのTRUNCATEが高速）
+DELETE FROM users;</pre><br>⚠️ WHEREを忘れると全件削除。TRUNCATEとの違い: DELETEはWHERE可・ロールバック可。` },
+  { cat: 'dml', front: 'UPSERT (INSERT OR UPDATE)', back: `<b>MySQL</b><br><pre>INSERT INTO users (id, name)
+VALUES (1, '田中')
+ON DUPLICATE KEY UPDATE name = '田中';
+</pre><br><b>PostgreSQL</b><br><pre>INSERT INTO users (id, name)
+VALUES (1, '田中')
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;</pre>` },
+  { cat: 'dml', front: 'CREATE TABLE', back: `<pre>CREATE TABLE users (
+  id       BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name     VARCHAR(100) NOT NULL,
+  email    VARCHAR(255) UNIQUE NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);</pre>` },
+  { cat: 'dml', front: 'ALTER TABLE', back: `<pre>-- カラム追加
+ALTER TABLE users ADD COLUMN age INT;
+
+-- カラム変更
+ALTER TABLE users MODIFY COLUMN name VARCHAR(200);
+
+-- カラム削除
+ALTER TABLE users DROP COLUMN age;
+
+-- インデックス追加
+ALTER TABLE users ADD INDEX idx_email (email);</pre>` },
+  { cat: 'dml', front: 'TRUNCATE vs DROP', back: `<b>TRUNCATE</b>: 全行削除（高速・ロールバック不可・構造は残る）<br><pre>TRUNCATE TABLE logs;</pre><br><b>DROP</b>: テーブルごと削除<br><pre>DROP TABLE logs;
+DROP TABLE IF EXISTS logs;</pre>` },
+  // JOIN
+  { cat: 'join', front: 'INNER JOIN', back: `<b>説明</b>: 両テーブルに一致するレコードのみ返す<br><br><pre>SELECT u.name, o.total
+FROM users u
+INNER JOIN orders o ON u.id = o.user_id;</pre><br>一致しないレコードは除外される。` },
+  { cat: 'join', front: 'LEFT JOIN', back: `<b>説明</b>: 左テーブルの全レコード＋右テーブルの一致分<br><br><pre>SELECT u.name, o.total
+FROM users u
+LEFT JOIN orders o ON u.id = o.user_id;</pre><br>注文がないユーザーも取得（o.totalはNULL）。` },
+  { cat: 'join', front: 'RIGHT JOIN', back: `<b>説明</b>: 右テーブルの全レコード＋左テーブルの一致分<br><br><pre>SELECT u.name, o.total
+FROM users u
+RIGHT JOIN orders o ON u.id = o.user_id;</pre><br>LEFT JOINのテーブル順を逆にする方が可読性高い場合も。` },
+  { cat: 'join', front: 'FULL OUTER JOIN', back: `<b>説明</b>: 両テーブルの全レコード（一致なしはNULL）<br><br><pre>SELECT u.name, o.total
+FROM users u
+FULL OUTER JOIN orders o ON u.id = o.user_id;</pre><br>※MySQLは非サポート → LEFT JOIN UNION RIGHT JOIN で代替。` },
+  { cat: 'join', front: 'CROSS JOIN', back: `<b>説明</b>: 全組み合わせ（直積）N×M件<br><br><pre>SELECT p.name, c.name
+FROM products p
+CROSS JOIN categories c;</pre><br>マトリクス生成・テストデータ作成に使用。WHERE忘れに注意。` },
+  { cat: 'join', front: 'SELF JOIN', back: `<b>説明</b>: 同じテーブルを自分自身と結合<br><br><pre>-- 社員と上司を結合
+SELECT e.name AS employee,
+       m.name AS manager
+FROM employees e
+LEFT JOIN employees m ON e.manager_id = m.id;</pre>` },
+  // 集計
+  { cat: 'agg', front: 'GROUP BY + 集計関数', back: `<pre>SELECT department,
+       COUNT(*)       AS 人数,
+       AVG(salary)   AS 平均給与,
+       MAX(salary)   AS 最大給与,
+       SUM(salary)   AS 合計給与
+FROM employees
+GROUP BY department;</pre><br>COUNT(*) = NULL含む全件 / COUNT(col) = NULL除く` },
+  { cat: 'agg', front: 'HAVING', back: `<b>説明</b>: GROUP BY後の集計結果を絞り込む（WHEREは集計前）<br><br><pre>SELECT department, COUNT(*) AS cnt
+FROM employees
+GROUP BY department
+HAVING COUNT(*) >= 5;  -- 5人以上の部署のみ</pre>` },
+  { cat: 'agg', front: 'DISTINCT', back: `<pre>-- 重複排除
+SELECT DISTINCT department FROM employees;
+
+-- COUNT(DISTINCT)
+SELECT COUNT(DISTINCT user_id) AS ユニークユーザー数
+FROM orders;</pre>` },
+  { cat: 'agg', front: 'CASE WHEN', back: `<pre>SELECT name,
+  CASE
+    WHEN salary >= 800000 THEN '高給'
+    WHEN salary >= 500000 THEN '中給'
+    ELSE '低給'
+  END AS 給与区分
+FROM employees;</pre><br>条件分岐をSELECT内で記述。集計と組み合わせも可。` },
+  { cat: 'agg', front: 'SUBQUERY (サブクエリ)', back: `<pre>-- WHERE内
+SELECT name FROM employees
+WHERE salary > (SELECT AVG(salary) FROM employees);
+
+-- FROM内（派生テーブル）
+SELECT dept, avg_sal
+FROM (
+  SELECT department AS dept, AVG(salary) AS avg_sal
+  FROM employees GROUP BY department
+) AS dept_avg
+WHERE avg_sal > 500000;</pre>` },
+  { cat: 'agg', front: 'WITH句 (CTE)', back: `<b>説明</b>: 一時的な名前付き結果セット（可読性向上）<br><br><pre>WITH dept_avg AS (
+  SELECT department, AVG(salary) AS avg_sal
+  FROM employees GROUP BY department
+),
+high_dept AS (
+  SELECT * FROM dept_avg WHERE avg_sal > 600000
+)
+SELECT * FROM high_dept;</pre>` },
+  // ウィンドウ関数
+  { cat: 'window', front: 'ROW_NUMBER()', back: `<b>説明</b>: 各行に一意の連番を振る<br><br><pre>SELECT name, department, salary,
+  ROW_NUMBER() OVER (
+    PARTITION BY department
+    ORDER BY salary DESC
+  ) AS rank_in_dept
+FROM employees;</pre><br>同点でも連番（1,2,3,...）。重複なし。` },
+  { cat: 'window', front: 'RANK() / DENSE_RANK()', back: `<pre>SELECT name, salary,
+  RANK()       OVER (ORDER BY salary DESC) AS rank,       -- 同点: 1,1,3
+  DENSE_RANK() OVER (ORDER BY salary DESC) AS dense_rank  -- 同点: 1,1,2
+FROM employees;</pre>` },
+  { cat: 'window', front: 'LAG() / LEAD()', back: `<b>説明</b>: 前後の行の値を参照<br><br><pre>SELECT date, sales,
+  LAG(sales, 1)  OVER (ORDER BY date) AS prev_sales,
+  LEAD(sales, 1) OVER (ORDER BY date) AS next_sales,
+  sales - LAG(sales, 1) OVER (ORDER BY date) AS diff
+FROM daily_sales;</pre>` },
+  { cat: 'window', front: 'SUM() OVER / AVG() OVER', back: `<pre>SELECT date, sales,
+  SUM(sales) OVER (ORDER BY date) AS cumulative_sum,  -- 累計
+  AVG(sales) OVER (
+    ORDER BY date
+    ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+  ) AS moving_avg_7d  -- 7日移動平均
+FROM daily_sales;</pre>` },
+  { cat: 'window', front: 'PARTITION BY', back: `<b>説明</b>: ウィンドウ関数の計算範囲をグループ分け<br><br><pre>SELECT name, department, salary,
+  AVG(salary) OVER (PARTITION BY department) AS dept_avg,
+  salary - AVG(salary) OVER (PARTITION BY department) AS diff_from_avg
+FROM employees;</pre>` },
+  { cat: 'window', front: 'NTILE()', back: `<b>説明</b>: データをN等分してグループ番号を返す<br><br><pre>SELECT name, salary,
+  NTILE(4) OVER (ORDER BY salary DESC) AS quartile
+FROM employees;
+-- 1=上位25%, 4=下位25%</pre>` },
+  { cat: 'window', front: 'FIRST_VALUE() / LAST_VALUE()', back: `<pre>SELECT name, department, salary,
+  FIRST_VALUE(name) OVER (
+    PARTITION BY department
+    ORDER BY salary DESC
+  ) AS top_earner,
+  LAST_VALUE(salary) OVER (
+    PARTITION BY department
+    ORDER BY salary DESC
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS min_salary
+FROM employees;</pre>` },
+  // その他
+  { cat: 'dml', front: 'EXPLAIN / 実行計画', back: `<pre>EXPLAIN SELECT * FROM users
+WHERE email = 'test@example.com';
+
+-- 詳細版（PostgreSQL）
+EXPLAIN ANALYZE SELECT ...;</pre><br>type列で効率を確認: const > ref > range > index > ALL（ALL=フルスキャン=要改善）` },
+  { cat: 'dml', front: 'INDEX (インデックス)', back: `<pre>-- 作成
+CREATE INDEX idx_users_email ON users(email);
+CREATE UNIQUE INDEX idx_users_email ON users(email);
+
+-- 複合インデックス
+CREATE INDEX idx_name_dept ON employees(department, name);
+
+-- 削除
+DROP INDEX idx_users_email ON users;</pre><br>検索高速化。挿入/更新はやや遅くなる。` },
+  { cat: 'dml', front: 'TRANSACTION (トランザクション)', back: `<pre>START TRANSACTION;
+
+UPDATE accounts SET balance = balance - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance + 1000 WHERE id = 2;
+
+-- 成功時
+COMMIT;
+
+-- 失敗時
+ROLLBACK;</pre><br>ACID特性: 原子性・一貫性・隔離性・永続性` },
+  { cat: 'agg', front: 'UNION / UNION ALL', back: `<pre>-- 重複除去
+SELECT name FROM customers
+UNION
+SELECT name FROM employees;
+
+-- 重複保持（高速）
+SELECT name FROM customers
+UNION ALL
+SELECT name FROM employees;</pre><br>カラム数と型が一致している必要あり。` },
+  { cat: 'join', front: 'EXISTS / NOT EXISTS', back: `<pre>-- 注文がある顧客のみ取得
+SELECT name FROM users u
+WHERE EXISTS (
+  SELECT 1 FROM orders o WHERE o.user_id = u.id
+);
+
+-- 注文がない顧客
+SELECT name FROM users u
+WHERE NOT EXISTS (
+  SELECT 1 FROM orders o WHERE o.user_id = u.id
+);</pre>` },
+  { cat: 'agg', front: 'COALESCE / NULLIF', back: `<pre>-- NULLを代替値に
+SELECT COALESCE(nickname, name, '名無し') AS display_name
+FROM users;
+
+-- 0をNULLに（ゼロ除算防止）
+SELECT total / NULLIF(count, 0) AS avg
+FROM summary;</pre>` },
+];
+
+const STORAGE_KEY = 'sql_fc_v1';
+let state = { correct: 0, wrong: 0, weak: new Set() };
+let currentFilter = 'all';
+let deck = [];
+let currentIdx = 0;
+let isFlipped = false;
+
+const CAT_LABELS = { dml: 'DML/DDL', join: 'JOIN', agg: '集計', window: 'ウィンドウ関数' };
+
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s) { state.correct = s.correct || 0; state.wrong = s.wrong || 0; state.weak = new Set(s.weak || []); }
+  } catch {}
+}
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ correct: state.correct, wrong: state.wrong, weak: [...state.weak] }));
+}
+function buildDeck() {
+  deck = ALL_CARDS.filter(c => {
+    if (currentFilter === 'weak') return state.weak.has(c.front);
+    if (currentFilter === 'all') return true;
+    return c.cat === currentFilter;
+  });
+  if (!deck.length) { alert('該当カードなし'); return; }
+  currentIdx = 0; isFlipped = false;
+  document.getElementById('cardInner').classList.remove('flipped');
+  showCard();
+}
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.className = 'filter-btn px-3 py-1 rounded-full text-sm bg-gray-700 text-gray-300 hover:bg-gray-600');
+  const btn = document.getElementById(`f-${f}`);
+  if (btn) btn.className = 'filter-btn px-3 py-1 rounded-full text-sm bg-green-700 text-white';
+  buildDeck();
+}
+function showCard() {
+  if (!deck.length) return;
+  const card = deck[currentIdx];
+  document.getElementById('cardFront').textContent = card.front;
+  document.getElementById('cardBack').innerHTML = card.back;
+  document.getElementById('cardCategory').textContent = CAT_LABELS[card.cat] || card.cat;
+  document.getElementById('cardNum').textContent = `${currentIdx+1}/${deck.length}`;
+  document.getElementById('progressBar').style.width = ((currentIdx+1)/deck.length*100) + '%';
+  document.getElementById('correctCount').textContent = state.correct;
+  document.getElementById('wrongCount').textContent = state.wrong;
+  document.getElementById('weakCount').textContent = state.weak.size;
+  document.getElementById('weakBtn').className = state.weak.has(card.front)
+    ? 'px-4 py-1 rounded-full text-sm border border-yellow-400 bg-yellow-900 text-yellow-300'
+    : 'px-4 py-1 rounded-full text-sm border border-yellow-500 text-yellow-400 hover:bg-yellow-900';
+}
+function flipCard() {
+  isFlipped = !isFlipped;
+  document.getElementById('cardInner').classList.toggle('flipped', isFlipped);
+}
+function nextCard() {
+  if (!deck.length) return;
+  currentIdx = (currentIdx + 1) % deck.length;
+  isFlipped = false; document.getElementById('cardInner').classList.remove('flipped');
+  showCard();
+}
+function prevCard() {
+  if (!deck.length) return;
+  currentIdx = (currentIdx - 1 + deck.length) % deck.length;
+  isFlipped = false; document.getElementById('cardInner').classList.remove('flipped');
+  showCard();
+}
+function markCorrect() { state.correct++; saveState(); nextCard(); }
+function markWrong() { state.wrong++; saveState(); nextCard(); }
+function toggleWeak() {
+  const card = deck[currentIdx];
+  if (state.weak.has(card.front)) state.weak.delete(card.front);
+  else state.weak.add(card.front);
+  saveState(); showCard();
+}
+function shuffleCards() {
+  deck.sort(() => Math.random() - 0.5);
+  currentIdx = 0; isFlipped = false; document.getElementById('cardInner').classList.remove('flipped');
+  showCard();
+}
+function resetStats() {
+  if (!confirm('統計をリセットしますか？')) return;
+  state.correct = 0; state.wrong = 0; saveState(); showCard();
+}
+
+loadState();
+buildDeck();
+</script>
+</body>
+</html>
